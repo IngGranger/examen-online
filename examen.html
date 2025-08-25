@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Examen Anti-Fraude</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: auto; padding: 20px; }
+        #timer { font-size: 24px; color: red; }
+        .question { margin-bottom: 20px; }
+        button { padding: 10px 20px; }
+        #status { color: blue; }
+    </style>
+</head>
+<body>
+    <h1>Examen: Responde las 5 preguntas</h1>
+    <p id="timer">Tiempo restante: 15:00</p>
+    <p id="status"></p>
+    <form id="quizForm">
+        <div id="questionsContainer"></div>
+        <button type="button" onclick="submitForm(false)">Enviar</button>
+    </form>
+
+    <script>
+        // Banco de 10 preguntas (ajusta según necesites)
+        const questionsBank = [
+            { id: 1, text: "¿Cuál es la capital de Francia?", options: ["París", "Londres", "Madrid", "Berlín"], correct: "París" },
+            { id: 2, text: "¿Cuánto es 2 + 2?", options: ["3", "4", "5", "6"], correct: "4" },
+            { id: 3, text: "¿Qué color es el cielo?", options: ["Azul", "Verde", "Rojo", "Amarillo"], correct: "Azul" },
+            { id: 4, text: "¿Quién escribió Romeo y Julieta?", options: ["Shakespeare", "Cervantes", "Dante", "Homero"], correct: "Shakespeare" },
+            { id: 5, text: "¿Cuál es el planeta más grande?", options: ["Tierra", "Júpiter", "Marte", "Venus"], correct: "Júpiter" },
+            { id: 6, text: "¿Qué es H2O?", options: ["Agua", "Oxígeno", "Hidrógeno", "Carbono"], correct: "Agua" },
+            { id: 7, text: "¿Cuántos continentes hay?", options: ["5", "6", "7", "8"], correct: "7" },
+            { id: 8, text: "¿Qué animal vuela?", options: ["Perro", "Gato", "Pájaro", "Pez"], correct: "Pájaro" },
+            { id: 9, text: "¿Cuál es la raíz cuadrada de 16?", options: ["2", "3", "4", "5"], correct: "4" },
+            { id: 10, text: "¿Quién pintó la Mona Lisa?", options: ["Da Vinci", "Picasso", "Van Gogh", "Monet"], correct: "Da Vinci" }
+        ];
+
+        // Selección aleatoria de 5 preguntas
+        function selectRandomQuestions() {
+            let shuffled = questionsBank.slice().sort(() => 0.5 - Math.random());
+            return shuffled.slice(0, 5);
+        }
+
+        const selectedQuestions = selectRandomQuestions();
+        const questionsContainer = document.getElementById('questionsContainer');
+        let isFormSubmitted = false;
+
+        // Genera el HTML para las preguntas
+        selectedQuestions.forEach((q, index) => {
+            const div = document.createElement('div');
+            div.classList.add('question');
+            div.innerHTML = `
+                <p>${index + 1}. ${q.text}</p>
+                ${q.options.map(opt => `
+                    <label>
+                        <input type="radio" name="q${index}" value="${opt}">
+                        ${opt}
+                    </label><br>
+                `).join('')}
+            `;
+            questionsContainer.appendChild(div);
+        });
+
+        // Temporizador de 15 minutos (900 segundos)
+        let timeLeft = 900;
+        const timerElement = document.getElementById('timer');
+        let timerInterval = setInterval(() => {
+            if (isFormSubmitted) {
+                clearInterval(timerInterval);
+                return;
+            }
+            timeLeft--;
+            let minutes = Math.floor(timeLeft / 60);
+            let seconds = timeLeft % 60;
+            timerElement.textContent = `Tiempo restante: ${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
+            
+            if (timeLeft <= 0) {
+                clearInterval(timerInterval);
+                submitForm(true, 'Tiempo agotado. Enviando progreso...');
+            }
+        }, 1000);
+
+        // Detección de salida con debounce
+        let hiddenStartTime = null;
+        document.addEventListener('visibilitychange', () => {
+            if (isFormSubmitted) return;
+
+            if (document.visibilityState === 'hidden') {
+                hiddenStartTime = Date.now();
+                document.getElementById('status').textContent = 'Advertencia: No salgas de la pestaña.';
+            } else if (hiddenStartTime) {
+                const hiddenDuration = (Date.now() - hiddenStartTime) / 1000; // En segundos
+                if (hiddenDuration >= 1) { // Solo enviar si estuvo oculta >= 1 segundo
+                    submitForm(true, 'Se detectó salida de la pestaña. Enviando progreso...');
+                }
+                hiddenStartTime = null;
+                document.getElementById('status').textContent = '';
+            }
+        });
+
+        // Función para enviar el formulario
+        function submitForm(auto = false, message = '') {
+            if (isFormSubmitted) return;
+            isFormSubmitted = true;
+            clearInterval(timerInterval); // Detiene el temporizador
+
+            if (auto) {
+                alert(message);
+            } else {
+                alert('Examen enviado manualmente.');
+            }
+
+            const form = document.getElementById('quizForm');
+            const responses = [];
+            for (let i = 0; i < 5; i++) {
+                const selected = form.querySelector(`input[name="q${i}"]:checked`);
+                responses.push(selected ? selected.value : '');
+            }
+
+            // Envía a Google Apps Script Web App
+            fetch('https://script.google.com/macros/s/AKfycbzhu0ykIB7WIjpYwhRxB5vcV780qA6uuUv5exN7ypWRAvq5kK8FyqlfCrqRmJXcUtVkhA/exec', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ responses: responses })
+            })
+            .then(response => response.text())
+            .then(data => {
+                document.getElementById('quizForm').innerHTML = '<p>Examen enviado. No puedes continuar.</p>';
+                timerElement.textContent = 'Examen finalizado.';
+                document.getElementById('status').textContent = '';
+                console.log(data);
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('Error al enviar. Intenta de nuevo.');
+                isFormSubmitted = false; // Permite reintentar si falla
+            });
+        }
+    </script>
+</body>
+</html>
